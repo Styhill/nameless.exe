@@ -1,0 +1,14 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <AssemblyName>Nameless</AssemblyName>
+    <RootNamespace>Nameless</RootNamespace>
+    <NoWarn>CA1416;CS0649;CS0169;CS0414</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" Version="8.0.11" />
+    <Compile Include="..\src\*.cs" Exclude="..\src\GL.cs" LinkBase="jeu" />
+    <EmbeddedResource Include="..\voix.dat" LogicalName="voix.dat" />
+  </ItemGroup>
+</Project>

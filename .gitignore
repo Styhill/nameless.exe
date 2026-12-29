@@ -1,0 +1,16 @@
+# Fichiers fabriques (build.bat et Godot les recreent)
+*.exe
+*.mp4
+bin/
+obj/
+.godot/
+godot/lieux/
+
+# Essais de voix
+anciennes_voix/
+essais_voix_*/
+
+# Sauvegardes et cles personnelles
+souvenirs/
+cle_*.txt
+erreur.txt
