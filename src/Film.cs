@@ -286,7 +286,8 @@ namespace Nameless
             foreach (var w in Cut("gare", 3)) yield return w;
             foreach (var w in Shot(1.7f, new float[] { 11, 2, -68, 2 }, new float[] { 8, 1.5f, -78, 4 })) yield return w;
             foreach (var w in Face("M. Rebours", 1.7f, "Au revoir ! Ce fut un plaisir.")) yield return w;
-            foreach (var w in Cut("gare", 3)) yield return w;
+            foreach (var w in Cut("gare", 4)) yield return w; // le train est à quai
+            g.Cam.X = 1; g.Cam.Z = -1;
             foreach (var w in Door("gare")) yield return w;
             foreach (var w in Cut("ecole", 2)) yield return w;
             foreach (var w in Shot(1.6f, new float[] { 3, 5.6f, 25, -6 }, new float[] { 0, 3, -15, -4 })) yield return w;
