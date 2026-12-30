@@ -112,10 +112,13 @@ namespace Nameless
                     if (g.CineInside) Vehicles.Cockpit(time, g.CineSteer, wiper());
                     else Props.Car(new Col(0xb8434f), false, spin(), g.CineSteer * 0.12f);
                     GL.glPopMatrix();
-                    GL.glPushMatrix();
-                    GL.glTranslatef(-1.8f + g.CineTruckShift, 0, g.CineTruckZ);
-                    Vehicles.Truck((-g.CineTruckZ / 0.55f * 57.3f) % 360, (float)Math.Sin(time * 13) * 0.02f);
-                    GL.glPopMatrix();
+                    if (g.CineTruckZ > -800) // hors du prologue, plus de camion
+                    {
+                        GL.glPushMatrix();
+                        GL.glTranslatef(-1.8f + g.CineTruckShift, 0, g.CineTruckZ);
+                        Vehicles.Truck((-g.CineTruckZ / 0.55f * 57.3f) % 360, (float)Math.Sin(time * 13) * 0.02f);
+                        GL.glPopMatrix();
+                    }
                     Rain(s.Cam, time);
                 };
                 s.Overlay = time =>
@@ -319,7 +322,9 @@ namespace Nameless
             {
                 for (int x = -13; x < 13; x++)
                     for (int z = -3; z < 10; z++)
-                        Gfx.Floor(x, z, x + 1, z + 1, 0, new Col(((x + z) & 1) == 0 ? 0x586080 : 0x717a98));
+                        if (z != -3 || x < -1 || x > 0) // la cage d'escalier reste ouverte
+                            Gfx.Floor(x, z, x + 1, z + 1, 0, new Col(((x + z) & 1) == 0 ? 0x586080 : 0x717a98));
+                Gfx.Floor(-1, -2.42f, 1, -2, 0, new Col(0x586080));
                 Gfx.Floor(-13, -2.6f, 13, 2, 3.2f, new Col(0x39405c));
                 Gfx.Floor(-4, 2, 4, 10, 3.2f, new Col(0x39405c));
                 foreach (float x in new[] { -9f, -3f, 3f, 9f }) Gfx.Box(x, 3.17f, -0.2f, 1.4f, 0.05f, 0.35f, Gfx.Glow(0xd8f4ff));
@@ -350,7 +355,10 @@ namespace Nameless
             Wall(s, 4, 1.9f, 13, 2.1f, hall, true);
             Wall(s, -13.2f, -2.6f, -13, 2, hall, true);
             Wall(s, 13, -2.6f, 13.2f, 2, hall, true);
-            Wall(s, -13, -2.6f, 13, -2.4f, hall);
+            Wall(s, -13, -2.6f, -0.8f, -2.4f, hall);
+            Wall(s, 0.8f, -2.6f, 13, -2.4f, hall);
+            s.Solid(0, -2.5f, 1.6f, 0.2f);
+            s.Static += () => Gfx.Box(0, 2.85f, -2.5f, 1.6f, 0.7f, 0.2f, new Col(hall));
             s.Solid(0, 2, 1.8f, 0.2f, () => !g.Has("mem1"));
             s.Light(0, 2.9f, 6, 0x8a7a66, 8);
             s.Light(-3.3f, 1.4f, 8.4f, 0xffb45a, 4.5f);
@@ -393,21 +401,22 @@ namespace Nameless
                 });
             }
 
-            float roomDoor = g.Has("mem1") ? 1 : 0, exitDoor = g.Has("mem2") ? 1 : 0, doorClock = 0;
+            float roomDoor = g.Has("mem1") ? 1 : 0, doorClock = 0;
             s.Dynamic = time =>
             {
                 float dt = Math.Max(0, Math.Min(0.05f, time - doorClock)); doorClock = time;
                 roomDoor = Toward(roomDoor, g.Has("mem1") ? 1 : 0, dt * 0.6f);
-                exitDoor = Toward(exitDoor, g.Has("mem2") ? 1 : 0, dt * 0.55f);
+                if (g.Passing < 0 && g.Has("mem2")) Gfx.Box(dx[1], 0.015f, -2.27f, 1.55f, 0.025f, 0.03f, Gfx.Glow(0x9fd0ff)); // on peut sortir
                 Door(0, 2, 0x7a5a70, roomDoor);
-                if (exitDoor > 0.02f) Gfx.Box(dx[1], 1.25f, -2.39f, 1.6f, 2.5f, 0.02f, Gfx.Glow(0x07060c)); // la cage d'escalier
+                if (g.Passing > 0.14f || !g.Has("mem2")) // derrière la porte B : l'escalier vers l'école
+                { GL.glPushMatrix(); GL.glTranslatef(dx[1], 0, -2.42f); Beyond.Draw("ecole"); GL.glPopMatrix(); }
                 for (int k = 0; k < 3; k++)
                 {
                     bool was = peek[k] > 0;
                     peek[k] = Math.Max(0, peek[k] - dt);
                     if (was && peek[k] <= 0) Audio.Play("porte");
                     float try_ = peek[k] > 0 ? (float)Math.Sin(Math.PI * (1 - peek[k] / 2.6f)) * 0.55f : 0;
-                    Door(dx[k], -2.34f, k == 0 ? 0x8a4a5a : (k == 1 ? 0x3f7a70 : 0x8a6a3a), k == 1 ? (g.Passing >= 0 ? g.Passing : Math.Max(try_, exitDoor * 0.9f)) : try_);
+                    Door(dx[k], -2.34f, k == 0 ? 0x8a4a5a : (k == 1 ? 0x3f7a70 : 0x8a6a3a), k == 1 && g.Passing >= 0 ? g.Passing : try_);
                 }
             };
             var odile = new Npc { Name = "Odile", X = 2.3f, Z = 4.6f, Coat = new Col(0xdfe8ee), Hair = new Col(0x6a3a2a), Extra = "robe coiffe lunettes chignon" };
@@ -506,7 +515,7 @@ namespace Nameless
             var sibylle = new Npc { Name = "Mme Sibylle", X = -8, Z = 3.7f, Coat = new Col(0x7a2a7a), Hair = new Col(0x1a1220), Extra = "robe turban", BaseY = 0 };
             s.Npcs.Add(rebours); s.Npcs.Add(sibylle);
 
-            float trainX = g.Has("mem4") ? 0 : -60, slide = 0;
+            float trainX = g.Has("mem4") ? 0 : -60;
             float clockShown = g.Has("mem3") ? 23 * 60 + 5 : 4 * 60 + 40;
             s.Dynamic = time =>
             {
@@ -522,9 +531,17 @@ namespace Nameless
                     for (int w = -2; w <= 2; w++)
                     {
                         float x = trainX + w * 7.2f;
-                        Shapes.Soft(x, 1.2f, -4.9f, 6.9f, 2.6f, 2.3f, 0.3f, new Col(w == 0 ? 0x2f6a6a : 0x28505c));
+                        if (w != 0) Shapes.Soft(x, 1.2f, -4.9f, 6.9f, 2.6f, 2.3f, 0.3f, new Col(0x28505c));
+                        else // la voiture où l'on monte : une vraie embrasure
+                        {
+                            foreach (int k in new[] { -1, 1 }) Shapes.Soft(x + k * 2.035f, 1.2f, -4.9f, 2.83f, 2.6f, 2.3f, 0.14f, new Col(0x2f6a6a));
+                            Gfx.Box(x, 2.3f, -4.9f, 1.236f, 0.4f, 2.27f, new Col(0x2f6a6a));
+                            Gfx.Box(x, -0.05f, -4.9f, 1.236f, 0.1f, 2.27f, new Col(0x3a2a28));
+                        }
                         Shapes.Soft(x, 2.56f, -4.9f, 6.7f, 0.34f, 1.9f, 0.16f, new Col(0x1c2a34));
-                        foreach (float band in new[] { 0.62f, 2.1f }) Gfx.Box(x, band, -3.74f, 6.5f, 0.07f, 0.02f, new Col(0xd9a04a));
+                        foreach (float band in new[] { 0.62f, 2.14f })
+                            if (w == 0 && band < 1) foreach (int k in new[] { -1, 1 }) Gfx.Box(x + k * 1.93f, band, -3.74f, 2.64f, 0.07f, 0.02f, new Col(0xd9a04a));
+                            else Gfx.Box(x, band, -3.74f, 6.5f, 0.07f, 0.02f, new Col(0xd9a04a));
                         for (int i = -2; i <= 2; i++)
                             if (!(w == 0 && i == 0))
                             {
@@ -534,14 +551,23 @@ namespace Nameless
                             }
                         if (w == 0)
                         {
-                            Gfx.Box(x, 1.05f, -3.73f, 1.2f, 2.1f, 0.05f, Gfx.Glow(0xfff0c8));
-                            if (Math.Abs(trainX) < 1.2f) slide = Math.Min(1, slide + 0.012f);
-                            float gap = slide * slide * (3 - 2 * slide) * 0.58f;
+                            GL.glPushMatrix(); GL.glTranslatef(x, 0, -3.75f); Beyond.Compartment(); GL.glPopMatrix();
+                            // comme un vrai train : les battants sortent, puis coulissent devant le flanc
+                            float moving = Passage.Swing(Math.Max(0, g.Passing));
+                            float outward = Passage.DoorOut(moving), gap = Passage.DoorSlide(moving) * 0.6f, dz = outward * 0.15f;
                             foreach (int k in new[] { -1, 1 })
                             {
-                                Gfx.Box(x + k * (0.3f + gap), 1.05f, -3.69f, 0.6f, 2.1f, 0.04f, new Col(0x3a7a7a));
-                                Gfx.Box(x + k * (0.3f + gap), 1.55f, -3.66f, 0.34f, 0.6f, 0.01f, Gfx.Glow(0xffd98a));
+                                Gfx.Box(x + k * (0.3f + gap), 1.05f, -3.71f + dz, 0.6f, 2.1f, 0.04f, new Col(0x3a7a7a));
+                                Gfx.Box(x + k * (0.3f + gap), 1.55f, -3.685f + dz, 0.34f, 0.6f, 0.008f, Gfx.Glow(0xffd98a));
+                                Gfx.Box(x + k * (0.012f + gap), 1.05f, -3.688f + dz, 0.016f, 2.1f, 0.008f, new Col(0x14181f)); // le joint
                             }
+                            float turned = Math.Max(0, Math.Min(1, g.Passing / 0.14f)) * 40; // la poignee
+                            GL.glPushMatrix(); GL.glTranslatef(x + 0.09f + gap, 1.15f, -3.68f + dz);
+                            Gfx.Box(0.02f, 0, 0, 0.09f, 0.2f, 0.02f, new Col(0x22303a));
+                            GL.glRotatef(-turned, 0, 0, 1);
+                            Shapes.Rod(0, 0, 0, 0, 0, 0.04f, 0.018f, Gfx.Glow(0xf2c14e));
+                            Shapes.Rod(0, 0, 0.04f, 0.17f, 0, 0.04f, 0.02f, Gfx.Glow(0xf2c14e));
+                            GL.glPopMatrix();
                             foreach (int k in new[] { -1, 1 }) Shapes.Rod(x + k * 0.74f, 0.5f, -3.66f, x + k * 0.74f, 1.7f, -3.66f, 0.028f, new Col(0xd9a04a));
                         }
                         foreach (float off in new[] { -2.6f, -1.6f, 1.6f, 2.6f }) // roues
@@ -651,14 +677,14 @@ namespace Nameless
                 // chemin vers la maison
                 Gfx.Box(-12.7f, 1.3f, 5.2f, 0.2f, 2.6f, 0.2f, wood); Gfx.Box(-12.7f, 1.3f, 7.2f, 0.2f, 2.6f, 0.2f, wood);
                 Gfx.Box(-12.7f, 2.65f, 6.2f, 0.24f, 0.2f, 2.4f, wood);
-                // phare
-                Shapes.Lighthouse(15, -0.2f, -14, 0.95f);
+                // le chemin du phare, derrière le portillon
+                Beyond.LighthousePath();
             };
             foreach (float x in new[] { -9f, 3.5f }) s.Solid(x, 9, 0.3f, 0.3f);
             s.Solid(10, -3, 0.3f, 0.3f); s.Solid(-7.2f, 2.5f, 3.6f, 2.1f);
             s.Solid(-2.3f, 4, 0.2f, 0.2f); s.Solid(2.3f, 4, 0.2f, 0.2f); s.Solid(0, -5.2f, 0.2f, 0.2f);
             s.Light(-9, 3.4f, 9, 0xd0a060, 11); s.Light(3.5f, 3.4f, 9, 0xd0a060, 11); s.Light(10, 3.4f, -3, 0xc89050, 10);
-            s.Light(-6.5f, 2.4f, 0.8f, 0x6080c0, 7); s.Light(0, 3.2f, 3, 0x9a80b0, 6); s.Light(15, 7.4f, -12, 0xffe58a, 18);
+            s.Light(-6.5f, 2.4f, 0.8f, 0x6080c0, 7); s.Light(0, 3.2f, 3, 0x9a80b0, 6); s.Light(Beyond.TowerX + 1.8f, 8.3f, Beyond.TowerZ, 0xffe58a, 18);
 
             var captain = new Npc { Name = "Capitaine Brume", X = -6.8f, Z = 2.5f, BaseY = 0.1f, Coat = new Col(0x23345a), Hair = new Col(0xcfccc6), Extra = "barbe casquette", Scale = 1.1f };
             var tina = new Npc { Name = "Léontine", X = 6.2f, Z = 2, Coat = new Col(0xc8506a), Hair = new Col(0x2a1a14), Extra = "robe chignon", Scale = 0.95f };
@@ -726,7 +752,7 @@ namespace Nameless
                         Gfx.Box(0.05f + (1.4f - i * 0.125f) / 2, 0.87f + i * 0.21f + bob, -8, 1.4f - i * 0.125f, 0.215f, 0.025f, new Col(0xe0d8ee));
                     Shapes.Ball(0, 3.5f + bob, -8, 0.14f, Gfx.Glow(0xfff0a0));
                 }
-                float gateSwing = g.Passing < 0 ? 0 : g.Passing * 100;
+                float gateSwing = Passage.Swing(Math.Max(0, g.Passing)) * 100;
                 foreach (int k in new[] { -1, 1 })
                 {
                     GL.glPushMatrix(); GL.glTranslatef(-12.7f, 0, 6.2f + k * 0.9f); GL.glRotatef(k * gateSwing, 0, 1, 0);
@@ -735,7 +761,15 @@ namespace Nameless
                     for (int i = 0; i < 6; i++) Shapes.Soft(0, 0.62f + (i % 3) * 0.02f, -k * (0.08f + i * 0.145f), 0.05f, 1.1f, 0.11f, 0.018f, oak.Mul(0.9f + (i % 2) * 0.15f));
                     foreach (float y in new[] { 0.3f, 0.95f }) Shapes.Soft(0.035f, y, -k * 0.45f, 0.035f, 0.09f, 0.88f, 0.012f, oak.Mul(0.7f));
                     Gfx.Material(0);
-                    Shapes.Ball(0.07f, 0.78f, -k * 0.78f, 0.035f, new Col(0x3a3e54), 8);
+                    if (k < 0) // le loquet, cote main droite
+                    {
+                        float turned = Math.Max(0, Math.Min(1, g.Passing / 0.14f)) * 35;
+                        GL.glTranslatef(0.05f, 0.98f, 0.72f);
+                        GL.glRotatef(turned, 1, 0, 0);
+                        Shapes.Rod(0, 0, 0, 0.05f, 0, 0, 0.016f, new Col(0x3a3e54));
+                        Shapes.Rod(0.05f, 0, 0, 0.05f, 0, 0.16f, 0.022f, Gfx.Glow(0xf2c14e));
+                    }
+                    else Shapes.Ball(0.07f, 0.78f, -k * 0.78f, 0.035f, new Col(0x3a3e54), 8);
                     GL.glPopMatrix();
                 }
 #if !GODOT // Godot projette un vrai faisceau
@@ -745,8 +779,8 @@ namespace Nameless
                 GL.glBegin(GL.LINES);
                 for (int i = -3; i <= 3; i++)
                 {
-                    GL.glVertex3f(15, 7.3f, -14);
-                    GL.glVertex3f(15 + (float)Math.Cos(beam + i * 0.015) * 30, 7.3f + i * 0.12f, -14 + (float)Math.Sin(beam + i * 0.015) * 30);
+                    GL.glVertex3f(Beyond.TowerX, 8.2f, Beyond.TowerZ);
+                    GL.glVertex3f(Beyond.TowerX + (float)Math.Cos(beam + i * 0.015) * 30, 8.2f + i * 0.12f, Beyond.TowerZ + (float)Math.Sin(beam + i * 0.015) * 30);
                 }
                 GL.glEnd();
                 GL.glDepthMask(true);

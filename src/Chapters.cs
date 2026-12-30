@@ -199,7 +199,7 @@ namespace Nameless
                 }).Reach = 2.7f;
             }
             // la sortie, au fond
-            float open = 0, clock = 0;
+            // la porte reste fermée : c'est le personnage qui l'ouvrira
             s.Add("sortie", 0, 1.3f, -6.6f, () => Progress(g, c) >= c.Stages.Count ? c.Leave : "Regarder la porte", () =>
             {
                 if (Progress(g, c) >= c.Stages.Count) { Audio.Play("grince"); g.Goto(c.Next, Get(c.Next) != null ? Get(c.Next).Card : NextCard(c.Next)); }
@@ -207,9 +207,9 @@ namespace Nameless
             }).Reach = 2.6f;
             s.Dynamic = time =>
             {
-                float dt = Math.Max(0, Math.Min(0.05f, time - clock)); clock = time;
-                if (Progress(g, c) >= c.Stages.Count) open = Math.Min(1, open + dt * 0.7f);
-                Door(g.Passing >= 0 ? g.Passing : open, c);
+                Door(Math.Max(0, g.Passing), c);
+                if (g.Passing < 0 && Progress(g, c) >= c.Stages.Count) // un rai de lumière : on peut sortir
+                    Gfx.Box(0, 0.015f, -6.77f, 1.55f, 0.025f, 0.03f, Gfx.Glow(0xffe0a0));
                 int p = Progress(g, c);
                 bool hunting = p < c.Stages.Count && c.Stages[p].Hunt != null;
                 for (int i = 0; i < c.Finds.Count; i++)
@@ -227,14 +227,25 @@ namespace Nameless
 
         static void Door(float open, Chapter c)
         {
-            float k = open * open * (3 - 2 * open);
-            if (open > 0.02f) Gfx.Box(0, 1.25f, -6.94f, 1.6f, 2.5f, 0.02f, Gfx.Glow(0xffe0a0));
+            float k = Passage.Swing(open);
+            float turned = Math.Min(1, open / 0.14f) * (open < 0.6f ? 45 : 45 * Math.Max(0, 1 - (open - 0.6f) * 4));
+            if (open > 0.14f) // derrière : le lieu suivant
+            {
+                Gfx.Floor(-0.8f, -7.2f, 0.8f, -7.0f, 0.001f, C(c.Wall).Mul(0.3f));
+                GL.glPushMatrix(); GL.glTranslatef(0, 0, -7.19f); Beyond.Draw(c.Next); GL.glPopMatrix();
+            }
+            foreach (float x in new[] { -0.86f, 0.86f }) Gfx.Box(x, 1.25f, -6.85f, 0.14f, 2.5f, 0.14f, C(c.Wall).Mul(0.34f)); // le chambranle, un seul
+            Gfx.Box(0, 2.56f, -6.85f, 1.86f, 0.12f, 0.14f, C(c.Wall).Mul(0.34f));
             GL.glPushMatrix();
             GL.glTranslatef(-0.8f, 0, -6.84f);
             GL.glRotatef(-k * 100, 0, 1, 0);
             Gfx.Box(0.8f, 1.25f, 0, 1.6f, 2.5f, 0.09f, C(c.Wall).Mul(0.55f));
-            foreach (float y in new[] { 0.7f, 1.75f }) Gfx.Box(0.8f, y, 0.055f, 1.2f, 0.75f, 0.02f, C(c.Wall).Mul(0.72f));
-            Shapes.Ball(1.42f, 1.15f, 0.1f, 0.06f, Gfx.Glow(0xf2c14e), 10);
+            foreach (float y in new[] { 0.6f, 1.85f }) Gfx.Box(0.8f, y, 0.055f, 1.2f, 0.75f, 0.02f, C(c.Wall).Mul(0.72f));
+            Gfx.Box(1.42f, 1.15f, 0.055f, 0.08f, 0.24f, 0.02f, new Col(0x8a7040));                // la plaque
+            GL.glTranslatef(1.42f, 1.15f, 0.09f);
+            GL.glRotatef(turned, 0, 0, 1);
+            Shapes.Rod(0, 0, -0.04f, 0, 0, 0.02f, 0.022f, Gfx.Glow(0xf2c14e));
+            Shapes.Rod(0, 0, 0.02f, -0.19f, 0, 0.02f, 0.022f, Gfx.Glow(0xf2c14e));               // la poignée
             GL.glPopMatrix();
         }
 
@@ -257,7 +268,7 @@ namespace Nameless
                 Gfx.Box(0, 0.45f, 7.1f, 2, 0.9f, 0.3f, wall);
                 foreach (int k in new[] { -1, 1 }) Gfx.Box(k * 5, 1.6f, -7.05f, 8.4f, 3.2f, 0.25f, wall);
                 Gfx.Box(0, 2.85f, -7.05f, 1.6f, 0.7f, 0.25f, wall);
-                Shapes.Lighthouse(0, -0.2f, -10.6f, 1.45f);
+                Shapes.Lighthouse(0, -0.2f, -12.6f, 1.45f);
                 for (int i = 0; i < 160; i++)
                     Shapes.Ball((float)r.NextDouble() * 18 - 9, 0.004f, (float)r.NextDouble() * 14 - 7, 0.2f, 0.012f, 0.15f, C(c.FloorA).Mul(1.2f), 8);
                 return;
@@ -273,8 +284,6 @@ namespace Nameless
             }
             Gfx.Box(0, 2.95f, -7.05f, 1.6f, 0.9f, 0.25f, wall);
             Gfx.Box(0, 1.7f, 7.05f, 18, 3.4f, 0.25f, wall);
-            foreach (int k in new[] { -1, 1 }) Gfx.Box(k * 0.87f, 1.28f, -6.9f, 0.13f, 2.56f, 0.14f, C(0xe2d8c8));
-            Gfx.Box(0, 2.56f, -6.9f, 1.88f, 0.11f, 0.14f, C(0xe2d8c8));
             for (float z = -5; z <= 5; z += 2.5f) Gfx.Box(0, 3.33f, z, 18, 0.14f, 0.22f, wall.Mul(0.3f));
             foreach (float x in new[] { -5.5f, 0f, 5.5f })
             {
@@ -707,7 +716,12 @@ namespace Nameless
                 Gfx.Cyl(2.7f, 0.76f, 1.1f, 0.14f, 0.16f, 0.05f, C(0xe8e6da), 16);
                 Gfx.Box(2.45f, 0.77f, 0.8f, 0.4f, 0.01f, 0.3f, Gfx.Glow(0xf0e8d0), 18);
                 Gfx.Floor(-2.4f, -1.6f, 1.6f, 1.4f, 0.01f, C(0x7a3a4a));
-                for (int i = 0; i < 16; i++) Sketch(-8 + i * 0.52f + (i > 6 ? 2.2f : 0), 1.75f + (float)r.NextDouble() * 0.8f, -6.9f, 0);
+                for (int i = 0; i < 16; i++) // les dessins, de part et d'autre de la porte
+                {
+                    float x = -8 + i * 0.52f;
+                    if (x > -1.2f) x += 2.5f;
+                    Sketch(x, 1.75f + (float)r.NextDouble() * 0.8f, -6.9f, 0);
+                }
                 for (int i = 0; i < 30; i++) // feuilles froissées
                     Shapes.Ball((float)r.NextDouble() * 15 - 7.5f, 0.05f, (float)r.NextDouble() * 11 - 5.5f, 0.07f, 0.05f, 0.065f, C(0xd8d4c8), 8);
                 for (int i = 0; i < 9; i++) Gfx.Cyl(-4.6f + i * 0.17f, 0, -6.5f + (i % 3) * 0.14f, 0.07f, 0.07f, 0.16f, C(new[] { 0xee6c5b, 0x3a6ab8, 0xf2c14e }[i % 3]), 10);

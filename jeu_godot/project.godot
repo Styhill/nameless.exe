@@ -1,4 +1,4 @@
-config_version=5
+﻿config_version=5
 
 [application]
 
@@ -17,6 +17,10 @@ window/stretch/mode="disabled"
 [dotnet]
 
 project/assembly_name="Nameless"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
 
 [rendering]
 

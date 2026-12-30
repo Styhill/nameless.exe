@@ -1,4 +1,4 @@
-// La scène 3D : décor fixe construit une fois, parties animées reconstruites à chaque image.
+﻿// La scène 3D : décor fixe construit une fois, parties animées reconstruites à chaque image.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -54,6 +54,7 @@ namespace Nameless
             Viewport = host.GetViewport();
             host.AddChild(camera);
             camera.MakeCurrent();
+            Crowd.Attach(host);
 
             env.BackgroundMode = Godot.Environment.BGMode.Sky;
             env.Sky = new Sky { SkyMaterial = sky, ProcessMode = Sky.ProcessModeEnum.Realtime, RadianceSize = Sky.RadianceSizeEnum.Size256 };
@@ -424,7 +425,7 @@ namespace Nameless
 
             if (key == "port" || key == "phare")
             {
-                var head = new Node3D { Position = key == "port" ? new Vector3(15, 7.6f, -14) : new Vector3(0, 12.1f, -10.6f) };
+                var head = new Node3D { Position = key == "port" ? new Vector3(Beyond.TowerX, 8.3f, Beyond.TowerZ) : new Vector3(0, 12.1f, -12.6f) };
                 place.AddChild(head);
                 for (int side = 0; side < 2; side++)
                     head.AddChild(new SpotLight3D { SpotRange = 45, SpotAngle = 6, LightColor = new Color(1, 0.9f, 0.6f), LightEnergy = 14, LightVolumetricFogEnergy = 14, RotationDegrees = new Vector3(-6, side * 180, 0) });

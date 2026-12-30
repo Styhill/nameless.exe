@@ -1,4 +1,4 @@
-// Les lieux : géométrie 3D, collisions, lampes, panneaux et personnages.
+﻿// Les lieux : géométrie 3D, collisions, lampes, panneaux et personnages.
 using System;
 using System.Collections.Generic;
 
@@ -73,12 +73,12 @@ namespace Nameless
 
         public void Free() { if (list != 0) GL.glDeleteLists(list, 1); list = 0; }
 
-        public bool Blocked(float x, float z, float r)
+        public bool Blocked(float x, float z, float r, bool people = true)
         {
             if (x - r < MinX || x + r > MaxX || z - r < MinZ || z + r > MaxZ) return true;
             foreach (var w in Walls)
                 if ((w.Active == null || w.Active()) && x + r > w.X0 && x - r < w.X1 && z + r > w.Z0 && z - r < w.Z1) return true;
-            foreach (var n in Npcs)
+            if (people) foreach (var n in Npcs)
                 if ((n.Visible == null || n.Visible()) && (x - n.X) * (x - n.X) + (z - n.Z) * (z - n.Z) < (r + 0.3f) * (r + 0.3f)) return true;
             return false;
         }

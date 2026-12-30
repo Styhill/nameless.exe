@@ -258,7 +258,15 @@ namespace Nameless
             }
         }
 
-        void Flip() { goalYaw += 180; goalPitch = 0; Audio.Play("clic"); }
+        float flipT = -1, flipFrom; // le geste de retournement, de 0 à 1
+        const float FlipTime = 1.7f;
+
+        static float Smooth(float v) { v = Math.Max(0, Math.Min(1, v)); return v * v * v * (v * (v * 6 - 15) + 10); }
+        static V3 Turn(V3 v, float a) { float c = (float)Math.Cos(a), s = (float)Math.Sin(a); return new V3(v.X * c + v.Z * s, v.Y, -v.X * s + v.Z * c); }
+
+        void Flip() { if (flipT >= 0 || leaving >= 0) return; flipT = 0; flipFrom = 180 * (float)Math.Round(goalYaw / 180); goalYaw = yaw = flipFrom; goalPitch = pitch = 0; Audio.Play("clic"); }
+        // entre les deux mains, l'objet ne s'incline que de ce que les poignets permettent
+        void Tip(float amount) { if (flipT >= 0) return; float face = 180 * (float)Math.Round(goalYaw / 180); goalYaw = Math.Max(face - 32, Math.Min(face + 32, goalYaw + amount)); }
         void Leave() { if (leaving < 0 && Age > 0.35f) { leaving = 0; Audio.Play("clic"); } }
 
         public override void Update(float dt)
@@ -271,10 +279,17 @@ namespace Nameless
 #endif
             if (down && dragging)
             {
-                goalYaw += (Ui.MouseX - lastX) * 0.45f;
-                goalPitch = Math.Max(-70, Math.Min(70, goalPitch + (Ui.MouseY - lastY) * 0.35f));
+                Tip((Ui.MouseX - lastX) * 0.45f);
+                goalPitch = Math.Max(-28, Math.Min(28, goalPitch + (Ui.MouseY - lastY) * 0.35f));
             }
             dragging = down; lastX = Ui.MouseX; lastY = Ui.MouseY;
+            if (flipT >= 0) // l'objet suit le geste, pas l'inverse
+            {
+                flipT += dt / FlipTime;
+                goalYaw = flipFrom + 180 * Smooth((flipT - 0.3f) / 0.4f);
+                yaw = goalYaw;
+                if (flipT >= 1) { flipT = -1; goalYaw = yaw = flipFrom + 180; }
+            }
             yaw += (goalYaw - yaw) * Math.Min(1, dt * 7);
             pitch += (goalPitch - pitch) * Math.Min(1, dt * 7);
             spin += dt;
@@ -299,10 +314,10 @@ namespace Nameless
         {
             if (k == Keys.E || k == Keys.Enter || k == Keys.Escape) Leave();
             else if (k == Keys.Space || k == Keys.R) Flip();
-            else if (k == Keys.Left || k == Keys.Q || k == Keys.A) goalYaw -= 30;
-            else if (k == Keys.Right || k == Keys.D) goalYaw += 30;
-            else if (k == Keys.Up || k == Keys.Z || k == Keys.W) goalPitch = Math.Max(-70, goalPitch - 20);
-            else if (k == Keys.Down || k == Keys.S) goalPitch = Math.Min(70, goalPitch + 20);
+            else if (k == Keys.Left || k == Keys.Q || k == Keys.A) Tip(-16);
+            else if (k == Keys.Right || k == Keys.D) Tip(16);
+            else if (k == Keys.Up || k == Keys.Z || k == Keys.W) goalPitch = Math.Max(-28, goalPitch - 14);
+            else if (k == Keys.Down || k == Keys.S) goalPitch = Math.Min(28, goalPitch + 14);
         }
 
         public override void Draw()
@@ -317,34 +332,109 @@ namespace Nameless
         }
 
         // ------------------------------------------------------------ en 3D, dans le repère de la caméra
+        // l'orientation de l'objet : la même pour lui et pour les mains qui le tiennent
+        static V3 Spin(V3 v, float roll, float tilt, float turn)
+        {
+            v = Turn(v, turn);
+            float c = (float)Math.Cos(tilt), s = (float)Math.Sin(tilt);
+            v = new V3(v.X, v.Y * c - v.Z * s, v.Y * s + v.Z * c);
+            c = (float)Math.Cos(roll); s = (float)Math.Sin(roll);
+            return new V3(v.X * c - v.Y * s, v.X * s + v.Y * c, v.Z);
+        }
+
+        class Grip { public V3 Wrist, Along, Back; public V3[] Thumb; }
+
+        // une main sur le bord : doigts à plat contre le dos, pouce qui contourne la tranche
+        Grip Side(int s, float halfW, float halfH)
+        {
+            float back_ = -depth / 2 - 0.023f, front_ = depth / 2 + 0.012f, ty = -Math.Min(0.05f, halfH * 0.45f);
+            return new Grip
+            {
+                Wrist = new V3(s * (halfW * 0.86f + 0.028f), -Math.Min(0.07f, halfH * 0.7f) - 0.07f, back_),
+                Along = new V3(-s * 0.42f, 0.9f, 0).Unit,
+                Back = new V3(0, 0, -1),
+                Thumb = new[] { new V3(s * (halfW + 0.022f), ty - 0.038f, 0), new V3(s * (halfW + 0.013f), ty - 0.014f, front_ + 0.002f), new V3(s * (halfW - 0.02f), ty, front_) }
+            };
+        }
+
+        // la main droite pince le bord du bas entre le pouce et l'index, de profil ; les autres doigts
+        // restent repliés sous l'objet. De là, l'avant-bras peut le retourner d'un demi-tour.
+        Grip Pinch(float halfH)
+        {
+            float front_ = depth / 2 + 0.012f, low = -halfH;
+            float z = 0.0265f - front_; // l'index passe juste derrière
+            return new Grip
+            {
+                Wrist = new V3(0, low - 0.116f, z),
+                Along = new V3(0, 1, 0),
+                Back = new V3(1, 0, 0),
+                Thumb = new[] { new V3(0.012f, low - 0.042f, 0.004f), new V3(0.006f, low - 0.016f, front_ + 0.003f), new V3(0, low + 0.022f, front_) }
+            };
+        }
+
         public void DrawItem(float time)
         {
             float k = Raise, drop = (1 - k) * -0.55f, float_ = (float)Math.Sin(time * 1.4f) * 0.004f;
-            float cy = -0.018f + drop + float_, cz = -0.455f;
-            float grip = Math.Max(0.055f, width * 0.5f);
+            float p = flipT < 0 ? 0 : Math.Min(1, flipT);
+            float cy = -0.018f + drop + float_ + Smooth((p - 0.1f) / 0.2f) * (1 - Smooth((p - 0.72f) / 0.2f)) * 0.04f, cz = -0.455f;
+            float roll = (float)(Math.Sin(spin * 0.9f) * 2.5f * Math.PI / 180), tilt = (float)(pitch * Math.PI / 180);
+            float total = (float)((yaw + Math.Sin(spin * 0.7f) * 3) * Math.PI / 180);
+            // l'écart à la face la plus proche : les mains suivent ce petit mouvement, sans jamais traverser
+            float lean = total - (float)(Math.PI * Math.Round(total / Math.PI));
+            float halfW = Math.Max(0.035f, width * 0.5f), halfH = height * 0.5f;
+            var centre = new V3(0, cy, cz);
 
-            // les deux mains, doigts derrière l'objet et pouces devant
             foreach (int s in new[] { -1, 1 })
             {
-                float hx = s * (grip + 0.022f), hy = cy - Math.Min(0.105f, height * 0.42f) - 0.012f, hz = cz - depth / 2 - 0.022f;
-                Gfx.Material(8);
-                Shapes.Rod(s * 0.42f, -0.56f + drop, -0.17f, hx + s * 0.022f, hy - 0.082f, hz + 0.03f, 0.08f, 0.04f, new Col(0x33415c), 16);
-                Shapes.Ball(hx + s * 0.022f, hy - 0.082f, hz + 0.03f, 0.04f, new Col(0x222c40), 12); // le poignet de la manche
-                Gfx.Material(9);
-                Shapes.Rod(hx + s * 0.022f, hy - 0.082f, hz + 0.03f, hx, hy - 0.022f, hz, 0.031f, 0.036f, new Col(0xb07c64), 14);
-                GL.glPushMatrix();
-                GL.glTranslatef(hx, hy, hz);
-                GL.glRotatef(-s * 14, 0, 0, 1);
-                GL.glRotatef(72, 1, 0, 0);
-                Hands.Hand(0, 0, 0, s, 0.35f, false, false);
-                GL.glPopMatrix();
-                var skin = new Col(0xb07c64);
-                float tz = cz + depth / 2 + 0.014f;
-                Shapes.Rod(hx - s * 0.018f, hy - 0.012f, hz + 0.02f, hx - s * 0.036f, hy + 0.004f, tz, 0.02f, 0.015f, skin, 10);
-                Shapes.Rod(hx - s * 0.036f, hy + 0.004f, tz, hx - s * 0.052f, hy + 0.03f, tz - 0.004f, 0.015f, 0.0105f, skin, 10);
-                Shapes.Ball(hx - s * 0.036f, hy + 0.004f, tz, 0.015f, skin, 8);
+                Grip grip = Side(s, halfW, halfH);
+                float turn = lean, open = 0.0f;
+                var shift = new V3(0, 0, 0);
+                float[] folded = null;
+                if (kind == "cle")
+                {
+                    // un trousseau ne se pince pas : il est présenté au-dessus des paumes ouvertes, sans les toucher
+                    float give = flipT < 0 ? 0 : (float)Math.Sin(Math.PI * p);
+                    var palm = centre + new V3(s * (0.07f + give * 0.025f), -0.118f - give * 0.02f, 0.072f);
+                    var dorsal = new V3(s * 0.3f * give, -1, 0).Unit;
+                    Hands.Arm(s, palm, new V3(-s * 0.1f, 0.04f, -1).Unit, dorsal, 0.12f + 0.12f * give, null, null);
+                    Gfx.Material(0);
+                    continue;
+                }
+                if (flipT >= 0 && s < 0)
+                {
+                    // la main gauche s'écarte avant que l'objet tourne, et ne revient qu'après
+                    float free = Smooth(p / 0.18f) * (1 - Smooth((p - 0.76f) / 0.24f));
+                    shift = new V3(-0.1f, -0.06f, 0.02f) * free;
+                    turn = lean * (1 - free);
+                    open = 0.18f * free;
+                }
+                else if (flipT >= 0 && p < 0.72f)
+                {
+                    // elle passe sous l'objet, le pince par le bas, puis pivote avec lui
+                    float go = Smooth((p - 0.04f) / 0.24f);
+                    Grip low = Pinch(halfH);
+                    float dip = (float)Math.Sin(Math.PI * go) * (halfH + 0.05f);
+                    grip.Wrist = V3.Mix(grip.Wrist, low.Wrist, go) + new V3(0, -dip, 0);
+                    grip.Along = V3.Mix(grip.Along, low.Along, go).Unit;
+                    for (int i = 0; i < 3; i++) grip.Thumb[i] = V3.Mix(grip.Thumb[i], low.Thumb[i], go) + new V3(0, -dip, 0);
+                    grip.Back = V3.Mix(grip.Back, low.Back, go).Unit;
+                    open = 0.35f * go;
+                    folded = new[] { 0, 0.7f * go, 0.7f * go, 0.65f * go };
+                    turn = p < 0.29f ? lean : total - flipFrom * (float)Math.PI / 180;
+                }
+                else if (flipT >= 0)
+                {
+                    // elle se retire vers le bas, puis revient se placer sur le bord de la nouvelle face
+                    if (p < 0.83f) { grip = Pinch(halfH); turn = (float)Math.PI; open = 0.35f; folded = new[] { 0, 0.7f, 0.7f, 0.65f }; shift = new V3(0, -0.3f * Smooth((p - 0.72f) / 0.11f), 0); }
+                    else { shift = new V3(0, -0.3f * (1 - Smooth((p - 0.83f) / 0.17f)), 0); }
+                }
+                var wrist = centre + Spin(grip.Wrist, roll, tilt, turn) + shift;
+                var thumb = new V3[3];
+                for (int i = 0; i < 3; i++) thumb[i] = centre + Spin(grip.Thumb[i], roll, tilt, turn) + shift;
+                Hands.Arm(s, wrist, Spin(grip.Along, roll, tilt, turn), Spin(grip.Back, roll, tilt, turn), open, folded, thumb);
                 Gfx.Material(0);
             }
+
 
             GL.glPushMatrix();
             GL.glTranslatef(0, cy, cz);

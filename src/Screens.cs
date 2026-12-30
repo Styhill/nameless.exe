@@ -688,7 +688,8 @@ namespace Nameless
     class TitleCard : Screen
     {
         readonly string text; readonly Action middle; bool done, told; readonly float length; float shown = 99;
-        public TitleCard(Game g, string text, Action middle, float length = 3.6f) : base(g) { this.text = text; this.middle = middle; this.length = length; CanCancel = false; }
+        readonly bool fromDark;
+        public TitleCard(Game g, string text, Action middle, float length = 3.6f, bool fromDark = false) : base(g) { this.text = text; this.middle = middle; this.length = length; this.fromDark = fromDark; CanCancel = false; }
         public override void Update(float dt)
         {
             base.Update(dt);
@@ -703,7 +704,10 @@ namespace Nameless
         {
             float a = Age < 0.9f ? Age / 0.9f : (Age > shown - 1 ? Math.Max(0, shown - Age) : 1);
             // fondu : du noir teinté de prune
-            Gfx.Full(Col.Lerp(new Col(0x2a1440), new Col(0x05040c), Math.Min(1, Age / 1.5f)).Alpha(a));
+            // après le prologue ou un interlude, l'ancien décor ne doit pas réapparaître : le fond est opaque d'emblée
+            float veil = fromDark && Age < 0.9f ? 1 : a;
+            var deep = new Col(0x05040c);
+            Gfx.Full((fromDark ? deep : Col.Lerp(new Col(0x2a1440), deep, Math.Min(1, Age / 1.5f))).Alpha(veil));
             var lines = text.Split('\n');
             for (int i = 0; i < lines.Length; i++)
                 Gfx.Print(lines[i], 800, 360 + i * 80, i == 0 ? 34 : 58, (i == 0 ? Ui.Amber : Ui.Cream).Alpha(a), 0.5f, 0, "Segoe Print", FontStyle.Bold);
@@ -813,6 +817,7 @@ namespace Nameless
         void Finish()
         {
             Voice.Hush();
+            g.CineTruckZ = -900; // le camion est parti
             g.Pop(this);
             g.Goto("crash", "Quelques minutes plus tard\nRéveillez-vous", true);
         }

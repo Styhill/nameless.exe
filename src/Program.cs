@@ -206,6 +206,7 @@ namespace Nameless
         {
             if (heartbeat) Audio.Play("coeur");
             var link = Scene != null ? Bridge.Find(Scene.Key, key) : null;
+            bool dark = link != null || (Scene != null && Scene.Key == "prologue"); // on sort d'un écran noir
             Action travel = () => Push(new TitleCard(this, title, () =>
             {
                 talk.Clear(); timers.Clear();
@@ -218,7 +219,7 @@ namespace Nameless
                 if (key == "gare") Say("Moi", "La porte de l'école donne sur un quai. Les dessins, dehors, sont un peu moins flous.");
                 if (key == "maison") Say("Moi", "La porte n'est pas fermée. Elle ne l'a jamais été.");
                 if (Chapters.Has(key)) Say("Moi", Chapters.Get(key).Arrival);
-            }));
+            }, 3.6f, dark));
             // d'abord ce qui mène d'un lieu à l'autre, puis le carton du chapitre
             if (link != null) Push(new Passage(this, link[0], () => Push(new Bridge(this, link, travel))));
             else travel();
@@ -562,8 +563,16 @@ namespace Nameless
             double y = Cam.Yaw * Math.PI / 180;
             float dx = (float)(Math.Sin(y) * f + Math.Cos(y) * s) / len * speed;
             float dz = (float)(-Math.Cos(y) * f + Math.Sin(y) * s) / len * speed;
-            if (!Scene.Blocked(Cam.X + dx, Cam.Z, 0.3f)) Cam.X += dx;
-            if (!Scene.Blocked(Cam.X, Cam.Z + dz, 0.3f)) Cam.Z += dz;
+            float wantX = dx, wantZ = dz;
+            var someone = Crowd.Move(Scene, Cam.X, Cam.Z, ref dx, ref dz); // on ne traverse personne
+            if (someone != null)
+            {
+                float ax = someone.X - Cam.X, az = someone.Z - Cam.Z, d = (float)Math.Max(0.01, Math.Sqrt(ax * ax + az * az));
+                float push = (wantX * ax + wantZ * az) / d / speed; // de face ou en frôlant
+                if (push > 0.25f && someone.Bump(ax / d, az / d, push * (down.Contains(Keys.ShiftKey) ? 1.5f : 1))) Audio.Play("pas");
+            }
+            if (!Scene.Blocked(Cam.X + dx, Cam.Z, 0.3f, false)) Cam.X += dx;
+            if (!Scene.Blocked(Cam.X, Cam.Z + dz, 0.3f, false)) Cam.Z += dz;
             stepDist += speed;
             Cam.Y = 1.65f + (float)Math.Sin(stepDist * 4.2) * 0.035f;
             if (stepDist > 1.5f) { stepDist -= 1.496f; Audio.Play("pas"); }

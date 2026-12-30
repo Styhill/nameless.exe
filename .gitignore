@@ -10,6 +10,9 @@ godot/lieux/
 anciennes_voix/
 essais_voix_*/
 
+# Reglages locaux (chemins de ce PC)
+.claude/
+
 # Sauvegardes et cles personnelles
 souvenirs/
 cle_*.txt

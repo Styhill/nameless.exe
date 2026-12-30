@@ -540,7 +540,7 @@ namespace Nameless
                 // encadrements de portes
                 foreach (float x in new[] { -6f, 0f, 6f })
                 {
-                    foreach (int k in new[] { -1, 1 }) Gfx.Box(x + k * 0.86f, 1.28f, -2.34f, 0.12f, 2.56f, 0.16f, C(0xe2e6ee));
+                    foreach (int k in new[] { -1, 1 }) Gfx.Box(x + k * 0.855f, 1.255f, -2.34f, 0.13f, 2.51f, 0.16f, C(0xe2e6ee));
                     Gfx.Box(x, 2.56f, -2.34f, 1.84f, 0.1f, 0.16f, C(0xe2e6ee));
                     Gfx.Box(x + 1.15f, 1.35f, -2.36f, 0.18f, 0.28f, 0.06f, C(0x2a3044));
                     Shapes.Ball(x + 1.15f, 1.42f, -2.32f, 0.025f, Glow(0x6ff0a0), 8);

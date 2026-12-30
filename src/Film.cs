@@ -235,6 +235,22 @@ namespace Nameless
             foreach (var w in Shot(s, new[] { n.X + sx * 2.1f, n.Z + sz * 2.1f, yaw, far }, new[] { n.X + sx * 1.4f, n.Z + sz * 1.4f, yaw, near })) yield return w;
         }
 
+        // la porte de fin de chapitre : on ne garde que la poignée, l'ouverture et la spirale
+        IEnumerable<int> Door(string place)
+        {
+            if (caption != null) { g.Pop(caption); caption = null; }
+            Camera.Rolling = false;
+            var walk = new Passage(g, place, () => { });
+            g.Push(walk);
+            while (g.Top == walk && walk.Age < 5.6f)
+            {
+                Camera.Rolling = walk.Age >= 1.2f;
+                yield return 1;
+            }
+            Camera.Rolling = false; Camera.Freeze = true;
+            while (g.Top == walk) yield return 2;
+        }
+
         public IEnumerable<int> Demo()
         {
             yield return 30;
@@ -264,11 +280,14 @@ namespace Nameless
             foreach (var w in Shot(2.2f, new float[] { -0.4f, 7.8f, 0, -8 }, new float[] { -0.4f, 7.2f, 40, -5 })) yield return w;
             foreach (var w in Face("Odile", 2.6f, "Dix-sept... dix-huit... Ah ! Vous m'avez fait perdre le compte des fissures. Il y en avait dix-huit hier. Dix-neuf avec celle de votre crâne.")) yield return w;
             Voice.Hush();
+            foreach (var w in Door("hopital")) yield return w;
 
             foreach (var w in Card("Neuf lieux.\nDes rencontres de plus en plus étranges.", 2f)) yield return w;
             foreach (var w in Cut("gare", 3)) yield return w;
             foreach (var w in Shot(1.7f, new float[] { 11, 2, -68, 2 }, new float[] { 8, 1.5f, -78, 4 })) yield return w;
             foreach (var w in Face("M. Rebours", 1.7f, "Au revoir ! Ce fut un plaisir.")) yield return w;
+            foreach (var w in Cut("gare", 3)) yield return w;
+            foreach (var w in Door("gare")) yield return w;
             foreach (var w in Cut("ecole", 2)) yield return w;
             foreach (var w in Shot(1.6f, new float[] { 3, 5.6f, 25, -6 }, new float[] { 0, 3, -15, -4 })) yield return w;
             foreach (var w in Cut("galerie", 8)) yield return w;
@@ -279,6 +298,8 @@ namespace Nameless
             foreach (var w in Shot(1.7f, new float[] { 11, 7, -90, -3 }, new float[] { 7, 8, -30, 1 })) yield return w;
             foreach (var w in Face("Capitaine Brume", 2.2f, "Mon navire n'a pas échoué, notez bien. C'est la mer qui est partie. Moi je reste à la barre, par politesse, en attendant qu'elle revienne sous mes pieds.")) yield return w;
             Voice.Hush();
+            foreach (var w in Cut("port", 14)) yield return w;
+            foreach (var w in Door("port")) yield return w;
             foreach (var w in Cut("phare", 14)) yield return w;
             foreach (var w in Shot(2.2f, new float[] { -3, 6, 15, 2 }, new float[] { 0, 3, 0, 24 })) yield return w;
 
@@ -291,6 +312,19 @@ namespace Nameless
             foreach (var w in Seconds(1.2f)) yield return w;
             puzzle.Solve();
             foreach (var w in Seconds(1.3f)) yield return w;
+
+            // un objet pris en main, puis retourné
+            foreach (var w in Cut("hopital", 0)) yield return w;
+            g.Pop(caption); caption = null;
+            g.Examine("telephone", 0, null);
+            var held = g.Top;
+            Camera.Rolling = true;
+            foreach (var w in Seconds(1.1f)) yield return w;
+            held.Key(Keys.Space);
+            foreach (var w in Seconds(2.4f)) yield return w;
+            Camera.Rolling = false; Camera.Freeze = true;
+            held.Key(Keys.E);
+            while (g.Top == held) yield return 2;
 
             foreach (var w in Cut("port", 14)) yield return w;
             g.Pop(caption); caption = null;

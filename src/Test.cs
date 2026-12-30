@@ -93,7 +93,10 @@ namespace Nameless
             {
                 Shot("objet_" + kind);
                 g.Top.Key(Keys.Space);
-                yield return 35; Shot("objet_" + kind + "_dos");
+                yield return 30; Shot("objet_" + kind + "_geste1");
+                yield return 21; Shot("objet_" + kind + "_geste2");
+                yield return 30; Shot("objet_" + kind + "_geste3");
+                yield return 50; Shot("objet_" + kind + "_dos");
             }
             g.Top.Key(Keys.E);
             while (g.Top is Inspect) yield return 3;
@@ -134,7 +137,7 @@ namespace Nameless
         public IEnumerable<int> Portraits()
         {
             // le passage de porte, à trois instants
-            foreach (var place in new[] { "hopital", "ecole", "gare", "port", "cafe" })
+            foreach (var place in new[] { "hopital", "ecole", "gare", "port", "cafe", "chambre", "galerie", "phare" })
             {
                 var st = new GameState { Scene = place };
                 for (int i = 1; i <= 18; i++) st.Flags.Add("mem" + i);
@@ -147,7 +150,7 @@ namespace Nameless
                 var walk = new Passage(g, place, () => { });
                 g.Push(walk);
                 int n = 0;
-                foreach (float at in new[] { 1.4f, 2.6f, 3.3f })
+                foreach (float at in new[] { 1.25f, 2.25f, 3.1f, 5.4f })
                 {
                     while (g.Top == walk && walk.Age < at) yield return 1;
                     Shot("porte_" + place + (++n));
@@ -192,11 +195,29 @@ namespace Nameless
                     g.Cam.X = v[0]; g.Cam.Z = v[1]; g.Cam.Yaw = v[2]; g.Cam.Pitch = v[3];
                     yield return 4; Shot(view.Key + "_vue" + (i + 1));
                 }
+                if (g.Scene.Key == "port") foreach (var w in Shove(g.Scene.Npcs[1])) yield return w;
                 foreach (var n in g.Scene.Npcs) foreach (var w in Portrait(n)) yield return w;
             }
             g.StartEnding();
             yield return 340; Shot("fin_vue1");
             Log("galerie terminée");
+        }
+
+        // on fonce sur quelqu'un : il doit nous arrêter et réagir
+        IEnumerable<int> Shove(Npc n)
+        {
+            g.Cam.X = n.X; g.Cam.Z = n.Z + 1.8f; g.Cam.Yaw = 0; g.Cam.Pitch = -6;
+            yield return 20;
+            double closest = 99; int frames = 0; bool shot = false;
+            g.Hold(Keys.Z, true);
+            for (int i = 0; i < 110; i++)
+            {
+                yield return 1;
+                closest = Math.Min(closest, Math.Sqrt((g.Cam.X - n.X) * (g.Cam.X - n.X) + (g.Cam.Z - n.Z) * (g.Cam.Z - n.Z)));
+                if (n.Startled && ++frames == 12 && !shot) { shot = true; Shot("bouscule"); }
+            }
+            g.Hold(Keys.Z, false);
+            Log("bousculade : au plus près à " + closest.ToString("0.00") + " m, réaction " + (shot ? "oui" : "non"));
         }
 
         IEnumerable<int> Portrait(Npc n)

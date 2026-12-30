@@ -9,13 +9,29 @@ namespace Nameless
     // Dessinées dans le repère de la caméra : l'œil est à l'origine et regarde vers -z.
     static class Hands
     {
-        static readonly Col skin = new Col(0xb07c64), sleeve = new Col(0x33415c), cuff = new Col(0x222c40);
+        static readonly Col nail = new Col(0xc99a8c), skin = new Col(0xb07c64), sleeve = new Col(0x33415c), cuff = new Col(0x222c40);
         static float grab = -1, sway, lastYaw, phase, lastWalk, stride, cycle;
         static string item;
         const float Length = 1.35f;
 
         public static bool Busy { get { return grab >= 0; } }
         public static Inspect Inspecting; // objet tenu devant les yeux
+
+        static float doorReach, doorGrip, doorX, doorY, doorZ; // la main droite sur une poignée
+
+        // point du monde ramené dans le repère de l'œil ; reach et grip vont de 0 à 1
+        public static void Hold(Camera c, float x, float y, float z, float reach, float grip)
+        {
+            float dx = x - c.X, dy = y - c.Y, dz = z - c.Z;
+            double yaw = c.Yaw * Math.PI / 180, pitch = c.Pitch * Math.PI / 180;
+            float rx = (float)(dx * Math.Cos(yaw) + dz * Math.Sin(yaw)), rz = (float)(-dx * Math.Sin(yaw) + dz * Math.Cos(yaw));
+            doorX = rx;
+            doorY = (float)(dy * Math.Cos(pitch) + rz * Math.Sin(pitch)) + 0.022f;  // la paume coiffe la poignée,
+            doorZ = (float)(-dy * Math.Sin(pitch) + rz * Math.Cos(pitch)) + 0.037f; // les doigts s'enroulent autour
+            doorReach = reach; doorGrip = grip;
+        }
+
+        public static void Release() { doorReach = 0; doorGrip = 0; }
 
         // take : "" pour simplement toucher, sinon l'objet qu'on emporte
         public static void Grab(string take) { grab = 0; item = take; }
@@ -36,7 +52,8 @@ namespace Nameless
             if (grab >= 0 && (grab += dt) > Length) grab = -1;
         }
 
-        static float Ease(float v) { v = Math.Max(0, Math.Min(1, v)); return v * v * (3 - 2 * v); }
+        // accélération puis freinage progressifs, comme un geste humain
+        static float Ease(float v) { v = Math.Max(0, Math.Min(1, v)); return v * v * v * (v * (v * 6 - 15) + 10); }
 
         public static void Draw(float time)
         {
@@ -46,8 +63,8 @@ namespace Nameless
             {
                 float x = s * 0.31f - sway * 0.035f, y = -0.287f + breath + bob * s, z = -0.53f, curl = 0.45f;
                 float swing = (float)Math.Sin(cycle) * s * stride;        // l'une avance quand l'autre recule
-                z -= swing * 0.13f;
-                y += swing * 0.052f + Math.Abs((float)Math.Cos(cycle)) * stride * 0.012f;
+                z -= swing * 0.075f;
+                y += swing * 0.022f + Math.Abs((float)Math.Cos(cycle)) * stride * 0.008f - stride * 0.022f;
                 x -= s * Math.Max(0, swing) * 0.045f;                      // vers l'avant, la main rentre un peu
                 curl += stride * 0.12f;
                 float reach = 0, hold = 0;
@@ -61,36 +78,64 @@ namespace Nameless
                     z += (-0.78f - z) * reach + (-0.5f - z) * hold;
                     curl = t < 0.3f ? 0.45f - 0.4f * Ease(t / 0.25f) : 0.05f + 0.85f * Ease((t - 0.3f) / 0.12f);
                 }
-                Gfx.Material(8);
-                Shapes.Rod(s * 0.46f, -0.6f, -0.16f - (grab >= 0 && s > 0 ? 0 : (float)Math.Sin(cycle) * s * stride * 0.05f), x + s * 0.035f, y - 0.035f, z + 0.14f, 0.085f, 0.047f, sleeve, 16);
-                Shapes.Rod(x + s * 0.042f, y - 0.042f, z + 0.17f, x + s * 0.032f, y - 0.032f, z + 0.125f, 0.054f, 0.051f, cuff, 16);
-                Gfx.Material(9);
-                Hand(x, y, z, s, curl);
-                if (grab >= 0 && s > 0 && !string.IsNullOrEmpty(item) && grab / Length > 0.38f && grab / Length < 0.95f) Item(x - 0.02f, y + 0.012f, z - 0.085f, time);
+                if (doorReach > 0 && s > 0)
+                {
+                    x += (doorX - x) * doorReach;
+                    y += (doorY - y) * doorReach;
+                    z += (doorZ - z) * doorReach;
+                    curl += (0.05f + 0.85f * doorGrip - curl) * doorReach;
+                }
+                Limb(s, new V3(x, y, z), curl, s > 0 ? doorReach : 0);
+                if (grab >= 0 && s > 0 && !string.IsNullOrEmpty(item) && grab / Length > 0.38f && grab / Length < 0.95f) Item(x - 0.02f, y + 0.062f, z - 0.1f, time); // pose au bout des doigts, sans les traverser
                 Gfx.Material(0);
             }
         }
 
+        // épaule, coude, poignet et main d'un seul tenant ; palm est le creux de la main
+        static void Limb(int s, V3 palm, float curl, float door)
+        {
+            var wrist = palm + new V3(0, 0, 0.055f);
+            var fore = (wrist - ElbowOf(s, wrist)).Unit;
+            // le poignet reste presque dans l'axe de l'avant-bras ; sur une poignée, la main se met à plat
+            var along = V3.Mix(V3.Mix(fore, new V3(-s * 0.1f, 0.02f, -1), 0.55f), new V3(-s * 0.05f, -0.08f, -1), door).Unit;
+            var back = new V3(s * 0.26f * (1 - door), 1, 0);
+            Arm(s, palm - along * 0.055f, along, back, curl, null, null);
+        }
+
+        static V3 ElbowOf(int s, V3 wrist)
+        {
+            var shoulder = new V3(s * 0.21f, -0.27f, 0.07f);
+            return Anatomy.Elbow(ref shoulder, wrist, new V3(s * 0.75f, -1f, 0.25f), 0.32f, 0.29f);
+        }
+
+        // le bras entier jusqu'au bout des doigts, à partir de la position et de l'orientation de la main
+        public static void Arm(int s, V3 wrist, V3 along, V3 back, float curl, float[] ripple, V3[] thumbPath)
+        {
+            var shoulder = new V3(s * 0.21f, -0.27f, 0.07f);
+            var stretch = wrist - shoulder; // le buste ne s'avance que d'un pas : au-delà, la main reste à portée
+            if (stretch.Length > 0.74f) wrist = shoulder + stretch.Unit * 0.74f;
+            var elbow = Anatomy.Elbow(ref shoulder, wrist, new V3(s * 0.75f, -1f, 0.25f), 0.32f, 0.29f);
+            var fore = (wrist - elbow).Unit;
+
+            var cuffEnd = wrist - fore * 0.016f;
+            Gfx.Material(8);
+            Shapes.Ball(shoulder.X, shoulder.Y, shoulder.Z, 0.05f, sleeve, 14);
+            Shapes.Rod(shoulder.X, shoulder.Y, shoulder.Z, elbow.X, elbow.Y, elbow.Z, 0.05f, 0.039f, sleeve, 16);
+            Shapes.Ball(elbow.X, elbow.Y, elbow.Z, 0.039f, sleeve, 16);
+            Shapes.Rod(elbow.X, elbow.Y, elbow.Z, cuffEnd.X, cuffEnd.Y, cuffEnd.Z, 0.039f, 0.029f, sleeve, 16);
+            var cuffStart = cuffEnd - fore * 0.04f;
+            Shapes.Rod(cuffStart.X, cuffStart.Y, cuffStart.Z, cuffEnd.X, cuffEnd.Y, cuffEnd.Z, 0.0355f, 0.0335f, cuff, 16);
+            Gfx.Material(9);
+            Shapes.Rod(cuffStart.X, cuffStart.Y, cuffStart.Z, wrist.X, wrist.Y, wrist.Z, 0.0285f, 0.0262f, skin, 14);
+            Anatomy.Hand(wrist, along, back, s > 0, curl, skin, nail, true, ripple, thumbPath);
+        }
+
+        // main seule, centrée sur le creux de la paume, doigts vers l'avant (objet tenu devant les yeux)
         public static void Hand(float x, float y, float z, int s, float curl, bool wrist = true, bool thumb = true)
         {
-            if (wrist) Shapes.Rod(x + s * 0.032f, y - 0.032f, z + 0.13f, x, y, z + 0.035f, 0.036f, 0.038f, skin, 14); // poignet
-            Shapes.Ball(x, y, z, 0.046f, 0.022f, 0.056f, skin, 18);                                        // paume
-            for (int f = 0; f < 4; f++)
-            {
-                float fx = x + (f - 1.5f) * 0.022f, len = f == 0 || f == 3 ? 0.85f : 1f;
-                if (s < 0) len = f == 0 ? 0.82f : (f == 3 ? 0.9f : 1f);
-                float z1 = z - 0.045f, z2 = z1 - 0.038f * len * (1 - curl * 0.45f), y2 = y + 0.006f - 0.022f * curl;
-                float z3 = z2 - 0.03f * len * (1 - curl), y3 = y2 - 0.004f - 0.034f * curl;
-                Shapes.Rod(fx, y + 0.004f, z1, fx, y2, z2, 0.0122f, 0.0108f, skin, 10);
-                Shapes.Rod(fx, y2, z2, fx, y3, z3, 0.0108f, 0.0092f, skin, 10);
-                Shapes.Ball(fx, y2, z2, 0.0112f, skin, 8);
-                Shapes.Ball(fx, y3, z3, 0.0093f, skin, 8);
-            }
-            if (!thumb) return; // l'objet est pincé : le pouce est dessiné par-devant
-            float tx = x - s * 0.072f;
-            Shapes.Rod(x - s * 0.028f, y - 0.006f, z + 0.025f, tx, y - 0.014f - curl * 0.012f, z - 0.018f, 0.018f, 0.0135f, skin, 10);
-            Shapes.Rod(tx, y - 0.014f - curl * 0.012f, z - 0.018f, tx + s * 0.024f * curl, y - 0.02f - curl * 0.02f, z - 0.052f, 0.0135f, 0.0105f, skin, 10);
-            Shapes.Ball(tx, y - 0.014f - curl * 0.012f, z - 0.018f, 0.0135f, skin, 8);
+            var at = new V3(x, y, z + 0.055f);
+            if (wrist) Shapes.Rod(x + s * 0.032f, y - 0.032f, z + 0.15f, at.X, at.Y, at.Z, 0.036f, 0.027f, skin, 14);
+            Anatomy.Hand(at, new V3(0, 0, -1), new V3(0, 1, 0), s > 0, curl, skin, nail, thumb);
         }
 
         static void Item(float x, float y, float z, float time)
